@@ -5,11 +5,13 @@
   "Description": "Control TasksBar and Sticky Notes",
   "Author": "Daniel Geron",
   "Icon": "imgs/action_task",
-  "Category": "TasksBar",
+  "Category": "TasksBar Integration",
   "CategoryIcon": "imgs/action_list",
-  "Version": "1.0",
+  "Version": "1.0.0.0",
   "SDKVersion": 2,
-  "Software": { "MinimumVersion": "6.0" },
+  "Software": {
+    "MinimumVersion": "6.4"
+  },
   "CodePath": "bin/plugin.js",
   "OS": [
     {
@@ -18,7 +20,7 @@
     }
   ],
   "Nodejs": {
-    "Version": "24"
+    "Version": "20"
   },
   "Actions": [
     {
@@ -26,27 +28,43 @@
       "Name": "Add Pre-made Task",
       "Icon": "imgs/action_task",
       "PropertyInspectorPath": "pi/addtask.html",
-      "States": [{ "Image": "imgs/action_task" }]
+      "States": [
+        {
+          "Image": "imgs/action_task"
+        }
+      ]
     },
     {
       "UUID": "com.danielgeron.tasksbar.newnote",
       "Name": "Create Sticky Note",
       "Icon": "imgs/action_note",
-      "States": [{ "Image": "imgs/action_note" }]
+      "States": [
+        {
+          "Image": "imgs/action_note"
+        }
+      ]
     },
     {
       "UUID": "com.danielgeron.tasksbar.togglenote",
       "Name": "Toggle Saved Note",
       "Icon": "imgs/action_togglenote",
       "PropertyInspectorPath": "pi/togglenote.html",
-      "States": [{ "Image": "imgs/action_togglenote" }]
+      "States": [
+        {
+          "Image": "imgs/action_togglenote"
+        }
+      ]
     },
     {
       "UUID": "com.danielgeron.tasksbar.switchlist",
       "Name": "Open Task List",
       "Icon": "imgs/action_list",
       "PropertyInspectorPath": "pi/switchlist.html",
-      "States": [{ "Image": "imgs/action_list" }]
+      "States": [
+        {
+          "Image": "imgs/action_list"
+        }
+      ]
     }
   ]
 }

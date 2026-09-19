@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>TasksBar Settings</title>
+    <link rel="stylesheet" href="sdpi.css">
+</head>
+<body>
+    <div class="sdpi-wrapper">
+        <div class="sdpi-item">
+            <div class="sdpi-item-label">Task Title</div>
+            <input class="sdpi-item-value" id="title" type="text" oninput="saveSettings()">
+        </div>
+        <div class="sdpi-item">
+            <div class="sdpi-item-label">Details</div>
+            <textarea class="sdpi-item-value" id="details" oninput="saveSettings()"></textarea>
+        </div>
+     
+    </div>
+
+    <script>
+        let websocket = null;
+        let pluginUUID = null;
+        let currentListId = null;
+
+        function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+            pluginUUID = uuid;
+            websocket = new WebSocket("ws://127.0.0.1:" + port);
+            
+            websocket.onopen = function() {
+                websocket.send(JSON.stringify({ event: registerEvent, uuid: pluginUUID }));
+                
+                let settings = JSON.parse(actionInfo).payload.settings;
+                if (settings.title) document.getElementById('title').value = settings.title;
+                if (settings.details) document.getElementById('details').value = settings.details;
+                if (settings.listId) currentListId = settings.listId;
+
+                fetch('http://localhost:37542/api/get-lists')
+                    .then(res => res.json())
+                    .then(lists => {
+                        let select = document.getElementById('listId');
+                        select.innerHTML = '';
+                        lists.forEach(l => {
+                            let opt = document.createElement('option');
+                            opt.value = l.id;
+                            opt.textContent = l.title;
+                            if (l.id === currentListId) opt.selected = true;
+                            select.appendChild(opt);
+                        });
+                        saveSettings();
+                    }).catch(() => {
+                        document.getElementById('listId').innerHTML = '<option>TasksBar local server is closed</option>';
+                    });
+            };
+        }
+
+        function saveSettings() {
+            if (websocket) {
+                websocket.send(JSON.stringify({
+                    event: "setSettings",
+                    context: pluginUUID,
+                    payload: {
+                        title: document.getElementById('title').value,
+                        details: document.getElementById('details').value,
+                        listId: document.getElementById('listId').value
+                    }
+                }));
+            }
+        }
+    </script>
+</body>
+</html>

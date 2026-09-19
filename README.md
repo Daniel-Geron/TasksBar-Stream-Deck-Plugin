@@ -1,0 +1,2 @@
+# TasksBar Stream Deck Plugin
+

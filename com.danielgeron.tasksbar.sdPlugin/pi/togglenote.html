@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>TasksBar Settings</title>
+    <link rel="stylesheet" href="sdpi.css">
+</head>
+<body>
+    <div class="sdpi-wrapper">
+        <div class="sdpi-item">
+            <div class="sdpi-item-label">Select Note</div>
+            <select class="sdpi-item-value select" id="noteId" onchange="saveSettings()">
+                <option value="">Loading notes...</option>
+            </select>
+        </div>
+    </div>
+
+    <script>
+        let websocket = null;
+        let pluginUUID = null;
+        let currentNoteId = null;
+
+        function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+            pluginUUID = uuid;
+            websocket = new WebSocket("ws://127.0.0.1:" + port);
+            
+            websocket.onopen = function() {
+                websocket.send(JSON.stringify({ event: registerEvent, uuid: pluginUUID }));
+                
+                let settings = JSON.parse(actionInfo).payload.settings;
+                if (settings.noteId) currentNoteId = settings.noteId;
+
+                fetch('http://localhost:37542/api/get-notes')
+                    .then(res => res.json())
+                    .then(notes => {
+                        let select = document.getElementById('noteId');
+                        select.innerHTML = '';
+                        if (notes.length === 0) {
+                            select.innerHTML = '<option>No saved notes found</option>';
+                            return;
+                        }
+                        
+                        notes.forEach(n => {
+                            let opt = document.createElement('option');
+                            opt.value = n.Id;
+                            
+                            // Truncate text cleanly for the dropdown
+                            let previewText = n.Text ? n.Text.trim() : "Empty Note";
+                            opt.textContent = previewText.length > 35 ? previewText.substring(0, 35) + "..." : previewText;
+                            
+                            if (n.Id === currentNoteId) opt.selected = true;
+                            select.appendChild(opt);
+                        });
+                        saveSettings();
+                    }).catch(() => {
+                        document.getElementById('noteId').innerHTML = '<option>TasksBar local server is closed</option>';
+                    });
+            };
+        }
+
+        function saveSettings() {
+    if (websocket) {
+        let select = document.getElementById('noteId');
+        // Grab the truncated text from the dropdown
+        let noteText = select.options[select.selectedIndex] ? select.options[select.selectedIndex].textContent : "Note";
+
+        websocket.send(JSON.stringify({
+            event: "setSettings",
+            context: pluginUUID,
+            payload: { 
+                noteId: select.value,
+                notePreview: noteText
+            }
+        }));
+    }
+}
+    </script>
+</body>
+</html>

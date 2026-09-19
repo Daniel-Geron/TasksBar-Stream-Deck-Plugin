@@ -1,0 +1,52 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.danielgeron.tasksbar",
+  "Name": "TasksBar Integration",
+  "Description": "Control TasksBar and Sticky Notes",
+  "Author": "Daniel Geron",
+  "Icon": "imgs/action_task",
+  "Category": "TasksBar",
+  "CategoryIcon": "imgs/action_list",
+  "Version": "1.0",
+  "SDKVersion": 2,
+  "Software": { "MinimumVersion": "6.0" },
+  "CodePath": "bin/plugin.js",
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Nodejs": {
+    "Version": "24"
+  },
+  "Actions": [
+    {
+      "UUID": "com.danielgeron.tasksbar.addtask",
+      "Name": "Add Pre-made Task",
+      "Icon": "imgs/action_task",
+      "PropertyInspectorPath": "pi/addtask.html",
+      "States": [{ "Image": "imgs/action_task" }]
+    },
+    {
+      "UUID": "com.danielgeron.tasksbar.newnote",
+      "Name": "Create Sticky Note",
+      "Icon": "imgs/action_note",
+      "States": [{ "Image": "imgs/action_note" }]
+    },
+    {
+      "UUID": "com.danielgeron.tasksbar.togglenote",
+      "Name": "Toggle Saved Note",
+      "Icon": "imgs/action_togglenote",
+      "PropertyInspectorPath": "pi/togglenote.html",
+      "States": [{ "Image": "imgs/action_togglenote" }]
+    },
+    {
+      "UUID": "com.danielgeron.tasksbar.switchlist",
+      "Name": "Open Task List",
+      "Icon": "imgs/action_list",
+      "PropertyInspectorPath": "pi/switchlist.html",
+      "States": [{ "Image": "imgs/action_list" }]
+    }
+  ]
+}

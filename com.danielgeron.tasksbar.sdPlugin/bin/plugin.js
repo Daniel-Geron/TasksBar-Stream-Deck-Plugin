@@ -8281,7 +8281,74 @@ const streamDeck = {
     },
 };
 
+// TasksBar's local API (Settings > Behavior & Sync > Stream Deck Integration must be on)
 const API_URL = "http://localhost:37542/api";
+/** Calls TasksBar. Never throws: TasksBar may be closed or have the integration switched off. */
+async function api(path, body) {
+    try {
+        const response = await fetch(`${API_URL}/${path}`, {
+            method: body ? "POST" : "GET",
+            headers: body ? { "Content-Type": "application/json" } : undefined,
+            // Windows refuses a POST without a body, so actions without data send {}
+            body: body ? JSON.stringify(body) : undefined,
+            signal: AbortSignal.timeout(15000)
+        });
+        const data = (await response.json().catch(() => null));
+        if (!response.ok || data?.ok === false) {
+            return { ok: false, error: data?.error ?? `TasksBar answered ${response.status}` };
+        }
+        return { ok: true, data: data };
+    }
+    catch {
+        return { ok: false, error: "TasksBar isn't running, or Stream Deck Integration is off in its Settings" };
+    }
+}
+/** Runs a key press: a check mark when it worked, a warning sign (and a log line) when it didn't. */
+async function run(ev, path, body = {}) {
+    const result = await api(path, body);
+    if (result.ok) {
+        if (ev.action.isKey())
+            await ev.action.showOk();
+    }
+    else {
+        streamDeck.logger.warn(`${path} failed: ${result.error}`);
+        await ev.action.showAlert();
+    }
+}
+/** Fits a name on a key: up to 3 lines of about 9 characters. */
+function keyTitle(text) {
+    const lines = [];
+    let line = "";
+    for (const word of text.trim().split(/\s+/)) {
+        const next = line ? `${line} ${word}` : word;
+        if (next.length <= 9)
+            line = next;
+        else {
+            if (line)
+                lines.push(line);
+            line = word.length > 9 ? word.slice(0, 8) + "…" : word;
+        }
+    }
+    if (line)
+        lines.push(line);
+    if (lines.length > 3) {
+        lines.length = 3;
+        lines[2] = lines[2].slice(0, 8) + "…";
+    }
+    return lines.join("\n");
+}
+/** Answers the settings panel when it asks for the task lists or notes to choose from. */
+async function answerPropertyInspector(ev) {
+    const request = ev.payload?.event;
+    if (request !== "getLists" && request !== "getNotes")
+        return;
+    const result = await api(request === "getLists" ? "get-lists" : "get-notes");
+    await streamDeck.ui.sendToPropertyInspector({
+        event: request,
+        items: result.ok ? result.data : [],
+        error: result.ok ? null : result.error
+    });
+}
 let AddTaskAction = (() => {
     let _classDecorators = [action({ UUID: "com.danielgeron.tasksbar.addtask" })];
     let _classDescriptor;
@@ -8298,16 +8365,17 @@ let AddTaskAction = (() => {
             __runInitializers(_classThis, _classExtraInitializers);
         }
         async onKeyDown(ev) {
-            // Fetch settings and cast as "any" to bypass the strict TypeScript error
-            const settings = (await ev.action.getSettings());
-            await fetch(`${API_URL}/add-task`, {
-                method: "POST",
-                body: JSON.stringify({
-                    title: settings?.title || "New Task",
-                    details: settings?.details || "",
-                    listId: settings?.listId || "@default"
-                })
-            });
+            const { title, details, listId } = ev.payload.settings;
+            if (!title?.trim()) {
+                streamDeck.logger.warn("Add task: no task title set for this key");
+                await ev.action.showAlert();
+                return;
+            }
+            // An empty list means "whichever list TasksBar is showing"
+            await run(ev, "add-task", { title, details: details ?? "", listId: listId ?? "" });
+        }
+        onSendToPlugin(ev) {
+            return answerPropertyInspector(ev);
         }
     });
     return _classThis;
@@ -8328,7 +8396,7 @@ let NewNoteAction = (() => {
             __runInitializers(_classThis, _classExtraInitializers);
         }
         async onKeyDown(ev) {
-            await fetch(`${API_URL}/new-note`, { method: "POST" });
+            await run(ev, "new-note");
         }
     });
     return _classThis;
@@ -8348,26 +8416,25 @@ let SwitchListAction = (() => {
             if (_metadata) Object.defineProperty(_classThis, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
             __runInitializers(_classThis, _classExtraInitializers);
         }
-        // Runs when the button becomes visible on the Stream Deck
         async onWillAppear(ev) {
-            const settings = (await ev.action.getSettings());
-            if (settings?.listName) {
-                await ev.action.setTitle(settings.listName);
-            }
+            if (ev.action.isKey() && ev.payload.settings.listName)
+                await ev.action.setTitle(keyTitle(ev.payload.settings.listName));
         }
-        // Runs instantly when the HTML settings UI saves a new dropdown selection
         async onDidReceiveSettings(ev) {
-            const settings = (await ev.action.getSettings());
-            if (settings?.listName) {
-                await ev.action.setTitle(settings.listName);
-            }
+            if (ev.action.isKey())
+                await ev.action.setTitle(keyTitle(ev.payload.settings.listName ?? ""));
         }
         async onKeyDown(ev) {
-            const settings = (await ev.action.getSettings());
-            await fetch(`${API_URL}/switch-list`, {
-                method: "POST",
-                body: JSON.stringify({ listId: settings?.listId || "@default" })
-            });
+            const { listId } = ev.payload.settings;
+            if (!listId) {
+                streamDeck.logger.warn("Open list: no list chosen for this key");
+                await ev.action.showAlert();
+                return;
+            }
+            await run(ev, "switch-list", { listId });
+        }
+        onSendToPlugin(ev) {
+            return answerPropertyInspector(ev);
         }
     });
     return _classThis;
@@ -8387,42 +8454,47 @@ let ToggleNoteAction = (() => {
             if (_metadata) Object.defineProperty(_classThis, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
             __runInitializers(_classThis, _classExtraInitializers);
         }
-        // Runs when the button becomes visible on the Stream Deck
+        // Shows the note's current name (it may have been renamed or edited since the key was set up)
         async onWillAppear(ev) {
-            try {
-                const response = await fetch(`${API_URL}/get-notes`);
-                const notes = await response.json();
-                const settings = (await ev.action.getSettings());
-                const targetNote = notes.find((n) => n.Id === settings?.noteId);
-                if (targetNote) {
-                    const preview = targetNote.Text.substring(0, 15) + (targetNote.Text.length > 15 ? "..." : "");
-                    await ev.action.setTitle(preview);
-                }
+            if (!ev.action.isKey())
+                return;
+            const { noteId, noteTitle } = ev.payload.settings;
+            if (!noteId)
+                return;
+            const notes = await api("get-notes");
+            const note = notes.ok ? notes.data.find(n => n.id === noteId) : undefined;
+            if (note) {
+                await ev.action.setTitle(keyTitle(note.title));
+                if (note.title !== noteTitle)
+                    await ev.action.setSettings({ noteId, noteTitle: note.title });
             }
-            catch (e) {
-                await ev.action.setTitle("Not\nFound");
+            else if (notes.ok) {
+                await ev.action.setTitle("Note\ndeleted");
+            }
+            else if (noteTitle) {
+                await ev.action.setTitle(keyTitle(noteTitle)); // TasksBar not running yet
             }
         }
-        // Runs instantly when the HTML settings UI saves a new dropdown selection
         async onDidReceiveSettings(ev) {
-            const settings = (await ev.action.getSettings());
-            if (settings?.notePreview) {
-                await ev.action.setTitle(settings.notePreview);
-            }
+            if (ev.action.isKey())
+                await ev.action.setTitle(keyTitle(ev.payload.settings.noteTitle ?? ""));
         }
         async onKeyDown(ev) {
-            const settings = (await ev.action.getSettings());
-            await fetch(`${API_URL}/toggle-note`, {
-                method: "POST",
-                body: JSON.stringify({ id: settings?.noteId })
-            });
+            const { noteId } = ev.payload.settings;
+            if (!noteId) {
+                streamDeck.logger.warn("Toggle note: no note chosen for this key");
+                await ev.action.showAlert();
+                return;
+            }
+            await run(ev, "toggle-note", { id: noteId });
+        }
+        onSendToPlugin(ev) {
+            return answerPropertyInspector(ev);
         }
     });
     return _classThis;
 })();
-// Log level now takes a string instead of an enum object
 streamDeck.logger.setLevel("info");
-// Register all actions with the system
 streamDeck.actions.registerAction(new AddTaskAction());
 streamDeck.actions.registerAction(new NewNoteAction());
 streamDeck.actions.registerAction(new SwitchListAction());
